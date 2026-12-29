@@ -1,0 +1,53 @@
+{
+  "id": "spell-watch-cz",
+  "title": "Spell Watch",
+  "description": "A read-only D&D 5e chat companion for saving throws, concentration and active effects.",
+  "version": "0.2.0",
+  "authors": [
+    {
+      "name": "Spell Watch contributors"
+    }
+  ],
+  "compatibility": {
+    "minimum": "14.371",
+    "verified": "14.371",
+    "maximum": "14.999"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "dnd5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "6.1.2",
+          "maximum": "6.1.999"
+        }
+      }
+    ],
+    "recommends": [
+      {
+        "id": "midi-qol",
+        "type": "module",
+        "compatibility": {
+          "minimum": "14.7.5"
+        }
+      }
+    ]
+  },
+  "esmodules": [
+    "watch.mjs"
+  ],
+  "styles": [
+    "watch.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "url": "https://github.com/deathmanus/spell-watch",
+  "manifest": "https://raw.githubusercontent.com/deathmanus/spell-watch/main/module.json",
+  "download": "https://raw.githubusercontent.com/deathmanus/spell-watch/main/dist/v0.2.0/spell-watch-0.2.0.zip"
+}

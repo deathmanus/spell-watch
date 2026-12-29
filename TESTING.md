@@ -1,0 +1,55 @@
+# Spell Watch 0.2.0 verification
+
+All fixtures use synthetic actors, tokens, messages and effects. The integration probes load selected methods from public source releases at runtime. The distribution excludes third-party source trees, Foundry libraries and compendia. Playing requires no developer tools.
+
+## What the tests cover
+
+| Check | Evidence and scope |
+|---|---|
+| Module entry point | `watch.py` loads JavaScript and CSS through the manifest in offline Chromium. Synthetic hooks cover `dnd5e.renderChatMessage`, repeated rendering, delayed chat attachment, document updates, world time, combat and permission changes. The compact card and window use a simulated Foundry environment, including the ApplicationV2 interface. Checks cover opening by keyboard, double-clicks, closing with Escape, minimize and restore, redraws, stable hook counts and focus return. |
+| Offline demo | `demo.py` builds a standalone Mist Echo example. `demo_test.py` exercises the generated page in a browser. In light and dark fixtures at 320 and 1180 CSS pixels, the card and window passed role changes, countdown, keyboard scrolling, focus return and wrapping of unbroken names. No horizontal overflow was detected. The lowest sampled text contrast was 13.03 to 1 in light and 9.89 to 1 in dark. These figures describe only the fixture palettes. Roles, rolls and time advances are simulated. |
+| D&D 5e 6.1.2 | Six lifecycle tests exercise duration, source and target turn boundaries, another actor's turn, native card application and two targets. Ending concentration removed the dependent effects while leaving an unrelated effect intact. Without an active GM, deletion of the source with dependents was blocked. |
+| Chat and targets | The real D&D 5e and Midi click handlers ran on a simplified button in offline Chromium. Double-clicking while the dialog was pending dispatched one roll. With the player unchecked, the GM rolled for both NPCs only. For an enemy activity allowing one or two targets, Midi rejected zero and three. |
+| Midi-QOL 14.7.5 | Against Wisdom DC 14, totals of 14, 9 and 17 produced one call to the DAE substitute for the NPC that rolled 9. The test checks the token, source card and concentration UUIDs. Other cases cover individual successes and failures, multiple failures, no target, no effect profile, Always Apply, disabled automation, transfer, whispers and GM-only outcomes. |
+| Concurrent saves | A single waiting workflow ignored a duplicate answer. Two workflows waiting on the same token and ability accepted the same result. Calling the inner handler twice directly can dispatch two rolls. Spell Watch warns about overlap and never rolls. |
+| DAE 14.6.14 | A separate probe runs methods from `doActivityEffects` through `applyActiveEffects` with simulated GM routing and in-memory writes. It checks local and remote ownership paths, message origin, concentration dependencies, inherited rounds and minutes, and explicit expiry events or zero duration overriding inheritance. |
+| Readout model | State tests check English registration, duration units, effect origin, ownership, hidden and duplicate rolls, overlapping requests by ability, and zero duration while waiting for round end. |
+
+**Unverified in Foundry.** These tests do not run the licensed core, its database, connected clients or a campaign world. They check the duration values passed to core and the display before and after simulated expiry. They cannot verify core's round-end scheduling, elapsed-time calculations, the actual ApplicationV2 window manager, network privacy or server permissions. Themes, localization, chained activities and other module versions can affect behavior.
+
+## Additional checks for distribution
+
+- `dae-round.mjs` loads the [DAE 14.6.14 expiry wrapper](https://github.com/tposney/dae/blob/v14.6.14/src/module/patching.ts#L19-L44). In a simulated combat starting in round one with six seconds per round and no extra clock advance, the wrapper passed zero rounds through to a stubbed core at the current Round End. It deferred one round until the following Round End. The [DAE guide](https://github.com/tposney/dae/blob/v14.6.14/Readme.md#effect-expiry) describes an earlier end for a duration of one round. The actual core scheduler still needs a live test.
+- `release_test.py` uses local responses for both GitHub layouts, checks stable and version-specific paths, byte equality and archive structure, and rejects mismatched responses and invalid owner paths. These tests make no network requests. [PUBLISH.md](PUBLISH.md) explains the separate anonymous download check.
+
+## Reproduce from source
+
+Extract the complete source archive or use a project checkout. The installation ZIP contains only runtime files and guides.
+
+Use Node 24, Python 3.12, Playwright for Python and Chromium. The probes execute third-party code, so use trusted copies of these tags. Set `REF_DIR` to the absolute parent directory of the three source trees.
+
+- [dnd5e-release-6.1.2](https://github.com/foundryvtt/dnd5e/tree/release-6.1.2) with `system.json` and `module/`
+- [midi-qol-14.7.5](https://github.com/tposney/midi-qol/tree/v14.7.5) with `src/`
+- [dae-14.6.14](https://github.com/tposney/dae/tree/v14.6.14) with `package/` and `src/`
+
+From the project root, export `REF_DIR` and `CHROMIUM` (the browser executable path), then run
+
+```sh
+DND5E_DIR="$REF_DIR/dnd5e-release-6.1.2" node --test tests/*.test.mjs
+node tests/midi.mjs
+node tests/dae.mjs
+node tests/dae-round.mjs
+python3 -B tests/release_test.py
+python3 tests/card.py
+python3 tests/watch.py
+python3 tests/demo.py ../Spell-Watch-demo.html
+python3 tests/demo_test.py ../Spell-Watch-demo.html
+```
+
+The state tests and `watch.py` work without the three reference trees. To check the extracted installation ZIP, point `MODULE_DIR` at the folder containing its manifest before running `watch.py`. The install package contains the manifest, JavaScript, English dictionary, CSS and documentation. The ZIP excludes test fixtures and reference code.
+
+## Check in a separate test world
+
+1. Keep **Rules Version → Legacy Rules (2014)**. Sign in as GM and player in separate sessions. Use [Mist Echo](README.md#try-mist-echo) with no targets, one player, then a mix of player, linked NPC and unlinked NPC. Check **Targeted**, uncheck the player before the GM roll and compare the results with each actor sheet.
+2. Use an unprivileged third player to check hidden DCs, private results and concealed cards. Compare the native card, compact status and Spell Watch window. Check the optional shortcut after binding it. Verify focus after closing, title-bar minimize and restore, resizing, and contrast in the actual light and dark themes.
+3. Test next-turn expiry, zero rounds with **Round End**, and one minute outside combat by advancing world time. End concentration early, reload chat and compare the display to the actor sheets. Disable Spell Watch and confirm the original save button and Midi automation still work.

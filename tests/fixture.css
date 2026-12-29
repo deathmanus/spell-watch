@@ -1,0 +1,84 @@
+/* Original stand-in for the host's typography, palettes, icons and window frame. */
+:root {
+  color-scheme: light;
+  --font-size-13: 13px;
+  --font-size-14: 14px;
+  --canvas: #e8e5df;
+  --paper: #fbf8f1;
+  --control: #eeeae1;
+  --ink: #252322;
+  --muted: #564e47;
+  --line: #93887e;
+  --accent: #754224;
+}
+:root.theme-dark {
+  color-scheme: dark;
+  --canvas: #1c1b21;
+  --paper: #2c2b32;
+  --control: #3d3b43;
+  --ink: #f7f2e9;
+  --muted: #d4ccc1;
+  --line: #847b77;
+  --accent: #edc28b;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--canvas); }
+button, select {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+  background: var(--control);
+  padding: 5px 9px;
+  font: inherit;
+}
+button:enabled:hover, select:hover { border-color: var(--accent); box-shadow: 0 0 3px var(--accent); }
+button:disabled { cursor: default; color: var(--muted); }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fa-fw { font-style: normal; display: inline-block; text-align: center; width: 1.15em; font-family: sans-serif; }
+.fa-caret-down::before { content: "▾"; }
+.fa-hourglass-half::before { content: "⧖"; }
+.fa-clock::before { content: "◷"; }
+.fa-check::before { content: "✓"; }
+.fa-xmark::before { content: "✕"; }
+.fa-dice-d20::before { content: "◆"; }
+.fa-circle-minus::before { content: "⊖"; }
+.fa-bullseye::before { content: "◎"; }
+#card, .application {
+  border-radius: 5px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 3px 10px #0002;
+}
+#card { padding: 12px; min-width: 0; }
+.application {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset-inline-end: 10px;
+  inset-block-start: 12px;
+  box-shadow: 0 4px 18px #0005;
+}
+.window-header {
+  display: flex;
+  align-items: center;
+  background: #28252b;
+  color: #f7f2e9;
+  padding: 3px 5px 3px 10px;
+  font-size: 14px;
+  border-radius: 4px 4px 0 0;
+}
+.window-header span { flex: 1; }
+.window-header button {
+  width: 29px;
+  height: 29px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  background: transparent;
+  border-color: transparent;
+}
+.window-header button:focus-visible { outline-color: currentColor; outline-offset: -2px; }
+.application.minimized { height: auto !important; max-width: min(185px, 95vw); }
+.application .window-content[hidden] { display: none; }
+.application .window-content { flex: 1; }

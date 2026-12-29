@@ -1,0 +1,159 @@
+"""Offline browser test of the distribution entry point, with synthetic Foundry documents."""
+from pathlib import Path
+import json
+import os
+from playwright.sync_api import sync_playwright
+
+root = Path(os.environ.get("MODULE_DIR", Path(__file__).resolve().parents[1]))
+manifest = json.loads((root / "module.json").read_text())
+assert manifest["id"] == "spell-watch-cz"
+base = "https://fixture.invalid/"
+resources = {"module.json", "state.mjs", *manifest["styles"], *manifest["esmodules"]}
+here = Path(__file__).resolve().parent
+locale = manifest["languages"]
+assert len(locale) == 1 and locale[0]["lang"] == "en"
+dictionary = json.loads((root / locale[0]["path"]).read_text())
+html = """<!doctype html><html lang="en"><meta charset="utf-8"><style>
+main{width:294px;margin:24px}
+h2{font-size:19px;margin:6px 0}
+</style><main id="card"><h2>Mist Echo</h2><div class="message-content">
+<button id="native">Wisdom save</button></div></main></html>"""
+fixture = (here/"fixture.js").read_text() + """
+window.nativeCalls=0;
+document.getElementById('native').onclick=()=>nativeCalls++;
+void 0;
+"""
+with sync_playwright() as pw:
+    chrome=pw.chromium.launch(executable_path=os.environ.get("CHROMIUM","/usr/bin/chromium"),headless=True)
+    page=chrome.new_page(viewport={"width":1050,"height":700},device_scale_factor=1)
+    errors=[]
+    page.on("pageerror",lambda e: errors.append(str(e)))
+    def resource(route):
+        url=route.request.url
+        if url == base:
+            route.fulfill(content_type="text/html",body=html)
+        elif url.startswith(base) and url[len(base):] in resources:
+            name=url[len(base):]
+            route.fulfill(content_type="text/css" if name.endswith(".css") else "text/javascript",body=(root/name).read_bytes())
+        else:
+            errors.append("Unexpected request "+url)
+            route.abort()
+    page.route("**/*",resource)
+    page.context.set_offline(True)
+    page.goto(base)
+    page.add_style_tag(content=(here/"fixture.css").read_text())
+    page.evaluate("d => {window.dictionary=d;}", dictionary)
+    page.evaluate(fixture)
+    for css in manifest["styles"]:
+        page.add_style_tag(url=base+css)
+    for js in manifest["esmodules"]:
+        page.evaluate("path=>import(path)",base+js)
+    def step(code):
+        page.evaluate("()=>{"+code+"}")
+        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))")
+        assert not errors, errors
+    assert page.evaluate('nativeCalls') == 0, 'Initial fixture invoked native control'
+    def text():
+        return page.locator("main .spell-watch-cz").inner_text()
+    step("fire('init');paint();paint();window.detached=document.querySelector('main');detached.remove()")
+    step("document.body.append(detached);fire('ready')")
+    assert page.locator("main .spell-watch-cz").count()==1
+    assert "3 pending" in text() and "Failure" not in text() and "Uncheck player" in text(),text()
+    toggle=page.locator(".sw-toggle")
+    opener=page.get_by_role("button",name="Spell Watch",exact=True)
+    window=page.locator(".spell-watch-window")
+    toggle.press("Space")
+    assert toggle.get_attribute("aria-expanded")=="false" and not page.locator(".sw-rows").is_visible()
+    step("paint()")
+    assert toggle.get_attribute("aria-expanded")=="false"
+    toggle.press("Enter")
+    assert toggle.get_attribute("aria-expanded")=="true"
+    assert page.evaluate("game.i18n.localize(binding.name)")=="Toggle Spell Watch"
+    count=page.evaluate("hookCount()")
+    opener.press("Enter")
+    assert page.locator(".sw-list:focus").count()==1
+    assert page.evaluate("lastApp.options.window.minimizable && lastApp.options.window.resizable")
+    page.evaluate("lastApp.render()")
+    assert page.locator(".sw-list:focus").count()==1
+    page.keyboard.press("Escape")
+    assert not window.count() and opener.evaluate("btn=>btn===document.activeElement")
+    step("fire('updateActor')")
+    assert not window.count()
+    opener.dblclick()
+    page.get_by_role("button",name="Minimize").click()
+    assert page.locator(".sw-list").is_hidden()
+    opener.click()
+    assert page.locator(".sw-list:focus").count()==1
+    step("window.oldRow=document.querySelector('.sw-list .sw-row');fire('updateWorldTime');fire('updateActor')")
+    assert page.evaluate("oldRow.isConnected")
+    assert page.locator(".spell-watch-window").count()==1
+    step("window.second=cast('cast2');fire('createChatMessage',second)")
+    assert "Overlapping saves" in text()
+    step("game.messages.contents.pop();fire('deleteChatMessage',second)")
+    assert "Overlapping saves" not in text()
+    step("""m.results.push({type:'save',author:owner,isContentVisible:true,visible:true,
+    getAssociatedToken:()=>hero,rolls:[{total:14}]});fire('createChatMessage',m.results[0])""")
+    assert "2 pending" in text() and "Rolled" in text()
+    step("""Object.assign(records.hero,{saved:true,failedSave:false,saveTotal:14});
+    Object.assign(records.npc,{saveTotal:9});
+    Object.assign(records.friend,{saved:true,failedSave:false,saveTotal:17});
+    m.system.midi.progress={savesResolved:true,effectsApplied:true};fire('updateChatMessage',m)""")
+    assert "0 active" in text() and "Failure · 9" in text() and "Success · 14" in text()
+    step("""npc.actor.effects.set('one',fx('Mist',m.uuid));
+    npc.actor.effects.set('other',fx('Other cast','ChatMessage.cast2'));
+    m.system.concentration='focus';hero.actor.effects.set('focus',fx('Focus',null));
+    fire('createActiveEffect');fire('updateChatMessage',m)""")
+    assert "1 active" in text() and "2 rounds" in text() and "Other" not in text()
+    assert "Concentration" in text() and "end of round" in text()
+    assert "Mist" in page.locator(".spell-watch-window").inner_text()
+    if os.environ.get('PREVIEW'):
+        page.screenshot(path=os.environ['PREVIEW'])
+    step("Object.assign(npc.actor.effects.get('one').duration,{remaining:0,label:'0 rounds'});fire('updateCombat')")
+    assert "1 active" in text() and "Until end of round" in text()
+    step("npc.actor.effects.get('one').duration.expired=true;fire('combatRound')")
+    assert "0 active" in text() and "Expired" in text()
+    step("""npc.actor.effects.delete('one');hero.actor.effects.delete('focus');
+    fire('deleteActiveEffect');fire('dnd5e.endConcentration')""")
+    assert "Concentration · Ended" in text() and "Mist" not in text()
+    assert "No pending saves" in page.locator(".spell-watch-window").inner_text()
+    step("""m.system.concentration=null;hero.actor.effects.set('owner',fx('Fog cloak',m.uuid,
+       {duration:{value:1,remaining:0.5,secondsRemaining:30,units:'minutes'}}));
+    hero.actor.effects.set('hidden',fx('GM only',m.uuid,{isConcealed:true}));
+    game.user=owner;fire('updateUser')""")
+    scope=page.locator("body").inner_text()
+    assert "Elin" in scope and "Fog cloak" in scope and "30 s" in scope
+    for secret in ['Scout','Guard','GM only','Failure','Success','14','17','· 9','3 pending']:
+        assert secret not in scope,scope
+    step("hero.actor.effects.get('owner').duration.secondsRemaining=10;fire('updateWorldTime')")
+    assert "10 s" in text() and "30 s" not in text()
+    step("hero.actor.effects.get('owner').isSuppressed=true;fire('updateActor')")
+    assert "Suppressed" in text() and "0 active" in text()
+    step("hero.actor.effects.get('owner').name='<b>Text</b>';fire('updateActiveEffect')")
+    assert "<b>Text</b>" in text()
+    step("hero.actor.isOwner=false;fire('updateActor')")
+    assert not text() and "Elin" not in page.locator(".spell-watch-window").inner_text()
+    step("hero.actor.isOwner=true;m.blind=true;fire('updateChatMessage',m)")
+    assert not text()
+    step("m.blind=false;m.isContentVisible=false;fire('updateChatMessage',m)")
+    assert not text()
+    step("m.isContentVisible=true;m.system.concealed=true;fire('updateChatMessage',m)")
+    assert not text()
+    step("m.system.concealed=false;game.user=gm;m.system.targets=[];m.system.midi.records={};paint()")
+    assert "No targets recorded" in text()
+    step("m.system.targets=[{token:npc.uuid,actor:'Actor.different'}];fire('updateToken')")
+    assert "Target missing" in text() and "Guard" not in text()
+    step("binding.onDown()")
+    assert not page.locator('.spell-watch-window').count()
+    for i in range(3):
+        step("binding.onDown()")
+        assert window.count()==1
+        page.get_by_role("button",name="Close").click()
+        assert not window.count() and page.evaluate("!lastApp.list && !lastApp.trigger")
+    assert page.evaluate("hookCount()")==count
+    assert page.evaluate('nativeCalls')==0
+    page.locator('#native').click()
+    assert page.evaluate('nativeCalls')==1
+    step("game.messages.contents=[];fire('deleteChatMessage',m)")
+    assert page.locator('main .spell-watch-cz').count()==0
+    print('PASS manifest, hooks, UI, concurrent casts, permissions, time, expiry, concentration, privacy, keyboard, focus, window lifecycle and native control')
+    chrome.close()
