@@ -79,11 +79,44 @@ with sync_playwright() as pw:
     assert not window.count() and opener.evaluate("btn=>btn===document.activeElement")
     step("fire('updateActor')")
     assert not window.count()
+
+    def dimensions():
+        step("")  # Let layout and the scheduled list refresh finish.
+        return window.evaluate("""el => {
+            const list = el.querySelector(".sw-list");
+            return [el.offsetWidth, el.offsetHeight, list.clientWidth, list.clientHeight];
+        }""")
+
     opener.dblclick()
-    page.get_by_role("button",name="Minimize").click()
-    assert page.locator(".sw-list").is_hidden()
-    opener.click()
-    assert page.locator(".sw-list:focus").count()==1
+    title = window.locator(".window-header span")
+    for route in ("chat", "title", "shortcut"):
+        if route == "shortcut":
+            # A user-resized frame must not snap back to the module defaults.
+            window.evaluate("el => {el.style.width='428px'; el.style.height='396px'}")
+        before = dimensions()
+        assert before[:2] == ([428,396] if route == "shortcut" else [360,340]), before
+        assert before[2] > 0 and before[3] > 0
+        if route == "chat":
+            page.get_by_role("button",name="Minimize").click()
+        else:
+            title.dblclick()
+        collapsed = dimensions()
+        assert page.locator(".sw-list").is_hidden(), (route, collapsed)
+        assert collapsed[:2] == [200,52], (route, collapsed)
+        step(f"m.system.item.name='Mist Echo ({route})';fire('updateChatMessage',m)")
+        if route == "title":
+            title.dblclick()
+        elif route == "shortcut":
+            step("binding.onDown()")
+        else:
+            opener.click()
+        restored = dimensions()
+        print("RESTORE", route, before, "->", collapsed, "->", restored)
+        assert restored == before, (route, before, restored)
+        assert f"Mist Echo ({route})" in window.inner_text()
+        if route != "title":
+            assert page.locator(".sw-list:focus").count()==1
+    step("m.system.item.name='Mist Echo';fire('updateChatMessage',m)")
     step("window.oldRow=document.querySelector('.sw-list .sw-row');fire('updateWorldTime');fire('updateActor')")
     assert page.evaluate("oldRow.isConnected")
     assert page.locator(".spell-watch-window").count()==1
