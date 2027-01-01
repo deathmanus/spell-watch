@@ -64,7 +64,9 @@
         el.querySelector("span").textContent = title;
         this.content = el.querySelector(".window-content");
         this.content.classList.add(...settings.contentClasses);
-        el.querySelector(".min").onclick = () => this.minimized ? this.maximize() : this.minimize();
+        const toggle = () => this.minimized ? this.maximize() : this.minimize();
+        el.querySelector(".min").onclick = toggle;
+        el.querySelector(".window-header span").ondblclick = toggle;
         el.querySelector(".close").onclick = () => this.close();
         document.body.append(el);
         window.lastApp = this;
