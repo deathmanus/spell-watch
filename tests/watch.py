@@ -106,6 +106,23 @@ with sync_playwright() as pw:
     assert page.evaluate("pendingCard.querySelector('.message-content').innerText")=="Native card"
     assert "Overlapping saves" not in text()
     step("pendingCard.remove()")
+    # D&D can finish rendering a deleted message. A new document can reuse its ID.
+    step("""window.late=cast('late');fire('createChatMessage',late);
+    game.messages.contents.pop();fire('deleteChatMessage',late)""")
+    step("""fire('dnd5e.renderChatMessage',late,pendingCard);
+    document.body.append(pendingCard);fire('updateWorldTime')""")
+    assert page.evaluate("!pendingCard.querySelector('.spell-watch-cz')")
+    assert page.locator('.sw-list .sw-entry').count()==1 and "Overlapping saves" not in text()
+    step("""window.recast=cast(late.id);fire('createChatMessage',recast);
+    fire('dnd5e.renderChatMessage',recast,pendingCard);
+    fire('dnd5e.renderChatMessage',recast,pendingCard);
+    window.keptSummary=pendingCard.querySelector('.spell-watch-cz');
+    fire('dnd5e.renderChatMessage',late,pendingCard);fire('updateWorldTime')""")
+    assert page.evaluate("!!keptSummary && keptSummary.isConnected")
+    assert page.evaluate("pendingCard.querySelectorAll('.spell-watch-cz').length") == 1
+    assert page.locator('.sw-list .sw-entry').count()==2 and "Overlapping saves" in text()
+    step("game.messages.contents.pop();fire('deleteChatMessage',recast);pendingCard.remove()")
+    assert "Overlapping saves" not in text()
     step("""m.results.push({type:'save',author:owner,isContentVisible:true,visible:true,
     getAssociatedToken:()=>hero,rolls:[{total:14}]});fire('createChatMessage',m.results[0])""")
     assert "2 pending" in text() and "Rolled" in text()

@@ -2,6 +2,7 @@ import {t, relevant, snapshot, markOverlaps} from "./state.mjs";
 
 const ID = "spell-watch-cz";
 const openCards = new WeakMap();
+const deletedMessages = new WeakSet();
 const byContent = new WeakMap();
 const mounts = new Set();
 let panel, opening, frame;
@@ -246,6 +247,8 @@ function unmount(mount) {
 }
 
 function attach(message, element) {
+  // An async render can finish after deletion, even on a fragment now used by another card.
+  if (deletedMessages.has(message)) return;
   const content = element.querySelector(".message-content");
   if (!content) return;
   const old = byContent.get(content);
@@ -280,6 +283,7 @@ Hooks.once("init", () => {
     for (const action of ["create", "update", "delete"]) Hooks.on(action + type, schedule);
   }
   Hooks.on("deleteChatMessage", message => {
+    deletedMessages.add(message);
     // A card can be deleted between rendering and insertion into chat.
     for (const mount of liveMounts({includeDetached: true})) {
       if (mount.message === message) unmount(mount);
