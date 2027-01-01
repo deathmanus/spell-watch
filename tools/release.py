@@ -35,7 +35,10 @@ def links(owner, layout):
     check(re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?", owner),
           "Provide the verified GitHub owner")
     check(layout in ("raw", "releases"), "Unknown layout")
-    check(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", VERSION), "Expected a numeric release version")
+    # A prerelease suffix is part of the identity, including in directory and archive names.
+    identifier = r"[0-9A-Za-z][0-9A-Za-z-]*"
+    check(re.fullmatch(rf"[0-9]+\.[0-9]+\.[0-9]+(?:-{identifier}(?:\.{identifier})*)?", VERSION),
+          "Expected X.Y.Z with an optional prerelease suffix")
     url = f"https://github.com/{owner}/spell-watch"
     if layout == "releases":
         stable = url + "/releases/latest/download/module.json"
@@ -90,7 +93,7 @@ def check_payload(files):
                   f"Unreviewed URL in {name}")
     heading = f"# Spell Watch {VERSION}"
     readme = files["README.md"].decode()
-    versions = re.findall(r"(?:--output dist/v|\| Spell Watch )([\d.]+)",
+    versions = re.findall(r"(?:--output dist/v|\| Spell Watch )([^\s/|`]+)",
                           readme + "\n" + files["PUBLISH.md"].decode())
     check(all(v == VERSION for v in versions) and readme.partition("\n")[0] == heading
           and files["TESTING.md"].decode().partition("\n")[0] == heading + " verification",

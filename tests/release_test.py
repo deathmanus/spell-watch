@@ -22,6 +22,16 @@ def edit_sources(changes):
         yield
 
 
+@contextmanager
+def candidate_version(version):
+    """Model an unpublished build without changing the checkout or the tracked release."""
+    changes = {name: (release.ROOT / name).read_bytes().replace(release.VERSION.encode(), version.encode())
+               for name in ("module.json", "README.md", "TESTING.md", "PUBLISH.md")}
+    with (edit_sources(changes), patch.object(release, "VERSION", version),
+          patch.object(release, "ARCHIVE", f"spell-watch-{version}.zip")):
+        yield
+
+
 def repack(assets, changes):
     """Recompute both checksums so a malformed ZIP reaches the content checks."""
     buf = io.BytesIO()
@@ -136,13 +146,34 @@ class ReleaseTest(unittest.TestCase):
             release.main()
         write.assert_not_called()
 
+    def test_prerelease_preserves_the_full_version(self):
+        version = "9.8.7-rc.1"
+        with candidate_version(version):
+            assets = release.build(release.OWNER, release.DEFAULT_LAYOUT)
+            release.verify_bundle(assets)
+            meta = json.loads(assets["module.json"])
+            self.assertEqual(meta["version"], version)
+            self.assertTrue(meta["download"].endswith("/dist/v9.8.7-rc.1/spell-watch-9.8.7-rc.1.zip"))
+            with ZipFile(io.BytesIO(assets[release.ARCHIVE])) as archive:
+                self.assertEqual(archive.read("module.json"), assets["module.json"])
+                guide = archive.read("PUBLISH.md")
+            for other in (b"9.8.7", b"9.8.7-rc.2"):
+                with self.subTest(other=other):
+                    wrong = assets["module.json"].replace(version.encode(), other)
+                    with self.assertRaisesRegex(ValueError, "Embedded manifest"):
+                        release.verify_bundle(repack(assets, {"module.json": wrong}))
+                    wrong_guide = guide.replace(version.encode(), other)
+                    with self.assertRaisesRegex(ValueError, "Guide version"):
+                        release.verify_bundle(repack(assets, {"PUBLISH.md": wrong_guide}))
+
+    def test_reject_incomplete_or_unsafe_suffix(self):
+        for version in ("9.8.7-", "9.8.7-rc..1", "9.8.7-rc/1", "9.8.7-rc.1?draft"):
+            with (self.subTest(version=version), candidate_version(version),
+                  self.assertRaisesRegex(ValueError, "prerelease suffix")):
+                release.build(release.OWNER, release.DEFAULT_LAYOUT)
+
     def test_release_links(self):
-        # Model a new version without modifying the real manifest or dist.
-        version = "9.8.7"
-        changes = {name: (release.ROOT / name).read_bytes().replace(release.VERSION.encode(), version.encode())
-                   for name in ("module.json", "README.md", "TESTING.md", "PUBLISH.md")}
-        with (edit_sources(changes), patch.object(release, "VERSION", version),
-              patch.object(release, "ARCHIVE", f"spell-watch-{version}.zip")):
+        with candidate_version("9.8.7"):
             self.check_links()
 
     def check_links(self):
