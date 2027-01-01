@@ -36,5 +36,29 @@ jobs:
             echo "Unexpected pass with a deliberately clipped host"
             exit 1
           fi
+          grep -F 'RESTORE bare [[360, 340], [200, 52], [200, 52]]' control.log
           grep -F 'RESTORE chat [360, 340,' control.log | grep -F -- '-> [200, 52, 0, 0] -> [200, 52,'
           grep -F 'AssertionError:' control.log | grep -F "('chat', [360, 340," | grep -F '], [200, 52,'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify the card click handlers from the three pinned test sources
+        env:
+          CHROMIUM: /usr/bin/google-chrome
+          REF_DIR: ${{ runner.temp }}/refs
+        run: |
+          . "$RUNNER_TEMP/window-test/bin/activate"
+          mkdir -p "$REF_DIR"
+          (
+            cd "$REF_DIR"
+            curl -fsS --retry 2 --create-dirs -o dnd5e-release-6.1.2/module/data/chat-message/usage-message-data.mjs https://raw.githubusercontent.com/foundryvtt/dnd5e/75750bf1b8bd79f8448af40495c8bb5c99f49551/module/data/chat-message/usage-message-data.mjs
+            curl -fsS --retry 2 --create-dirs -o dnd5e-release-6.1.2/module/documents/activity/mixin.mjs https://raw.githubusercontent.com/foundryvtt/dnd5e/75750bf1b8bd79f8448af40495c8bb5c99f49551/module/documents/activity/mixin.mjs
+            curl -fsS --retry 2 --create-dirs -o midi-qol-14.7.5/src/module/activities/SaveActivity.ts https://raw.githubusercontent.com/tposney/midi-qol/97e4589209e79d2bc7f6abb37070539277b8171f/src/module/activities/SaveActivity.ts
+            sha256sum --check <<'SUMS'
+          fa6c3cc004658d44ab00e935d213a756539e0dab17de3db73c3eea0fa7ebcb82  dnd5e-release-6.1.2/module/data/chat-message/usage-message-data.mjs
+          9217ff86057925b366f5c132689dab2c189b2d623f4d9d42f0a63534c670ef52  dnd5e-release-6.1.2/module/documents/activity/mixin.mjs
+          5437e77146744d80fa92107db4c9410768e099149c25b02c334fb4267fea4cb1  midi-qol-14.7.5/src/module/activities/SaveActivity.ts
+          SUMS
+          )
+          python -B tests/card.py

@@ -44,6 +44,28 @@ with sync_playwright() as pw:
     page.add_style_tag(content=(here/"fixture.css").read_text())
     page.evaluate("d => {window.dictionary=d;}", dictionary)
     page.evaluate(fixture)
+    # Characterize the isolated host before loading any of the module's CSS or JS.
+    bare = page.evaluate("""async () => {
+        class BareWindow extends foundry.applications.api.ApplicationV2 {
+            static DEFAULT_OPTIONS = {
+                id:"bare-window", classes:[], position:{width:360, height:340},
+                window:{title:"SpellWatch.Title", contentClasses:[]}
+            };
+            _renderHTML() { return document.createElement("p"); }
+            _replaceHTML(child, parent) { parent.replaceChildren(child); }
+        }
+        const probe = await new BareWindow().render({force:true});
+        const size = () => [probe.element.offsetWidth, probe.element.offsetHeight];
+        const full = size();
+        await probe.minimize();
+        const small = size();
+        await probe.maximize();
+        const restored = size();
+        await probe.close();
+        delete window.lastApp;
+        return [full, small, restored];
+    }""")
+    print("RESTORE bare", bare)
     for css in manifest["styles"]:
         page.add_style_tag(url=base+css)
     for js in manifest["esmodules"]:
