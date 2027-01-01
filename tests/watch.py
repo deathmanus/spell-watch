@@ -101,6 +101,27 @@ with sync_playwright() as pw:
             page.keyboard.press("Escape")
             assert not window.count() and trigger.evaluate("btn=>btn===document.activeElement"), role
 
+        # A shortcut can close the overview after the user has moved back to chat.
+        native = page.locator("#native")
+        for redraw in ("", "paint()"):
+            opener.press("Enter")
+            step(redraw)
+            native.evaluate("btn=>btn.focus()")
+            step("binding.onDown()")
+            assert not window.count() and native.evaluate("btn=>btn===document.activeElement"), role
+
+        # A second view of this same message existed before the original card disappeared.
+        step("""window.focusOriginal=document.getElementById('card');
+            window.focusCopy=document.createElement('article');
+            focusCopy.innerHTML='<div class="message-content"></div>';
+            document.body.append(focusCopy);fire('dnd5e.renderChatMessage',m,focusCopy)""")
+        page.locator('main .sw-controls [aria-haspopup="dialog"]').press("Enter")
+        assert page.locator(".sw-list:focus").count()==1
+        step("focusOriginal.remove()")
+        page.keyboard.press("Escape")
+        assert not window.count() and not opener.evaluate("btn=>btn===document.activeElement"), role
+        step("focusCopy.remove();document.body.append(focusOriginal)")
+
     # A different document with a reused ID must never receive focus.
     step("""game.user=gm;window.originCard=cast('focus');
         fire('dnd5e.renderChatMessage',originCard,document.getElementById('card'))""")

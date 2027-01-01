@@ -136,13 +136,13 @@ function updateExpanded({message, root}) {
 function currentTrigger(trigger) {
   if (trigger?.isConnected) return trigger;
   const source = byControl.get(trigger);
-  if (!source) return;
-  // Chat can redraw the card while the window is open. Never guess between copies.
-  const matches = [...liveMounts()].filter(mount => mount.message === source.message
-    && mount.root.ownerDocument === source.root.ownerDocument && mount.root.isConnected && !mount.root.hidden);
-  const current = matches.find(mount => mount.content === source.content)
-    ?? (matches.length === 1 ? matches[0] : undefined);
-  return current?.root.querySelector(trigger.matches(".sw-toggle") ? ".sw-toggle" : '[aria-haspopup="dialog"]');
+  if (!source?.element.isConnected) return;
+  // A message can appear in several places. Only follow a redraw inside its original card.
+  const content = source.element.querySelector(".message-content");
+  const current = byContent.get(content);
+  if (!current || current.element !== source.element || current.message !== source.message) return;
+  if (!current.root.isConnected || current.root.hidden || current.root.ownerDocument !== trigger.ownerDocument) return;
+  return current.root.querySelector(trigger.matches(".sw-toggle") ? ".sw-toggle" : '[aria-haspopup="dialog"]');
 }
 
 // Foundry owns the window frame, placement, resizing, minimize/restore and close control.
@@ -207,7 +207,12 @@ class SpellWatchWindow extends foundry.applications.api.ApplicationV2 {
     this.list = this.last = undefined;
     if (panel === this) {
       panel = undefined;
-      currentTrigger(this.trigger)?.focus({preventScroll: true});
+      // A background close must leave focus on the control the user moved to.
+      const doc = this.trigger?.ownerDocument ?? document;
+      const active = doc.activeElement;
+      if (!active?.isConnected || active === doc.body || this.element?.contains(active)) {
+        currentTrigger(this.trigger)?.focus({preventScroll: true});
+      }
       schedule();
     }
     this.trigger = undefined;
@@ -271,7 +276,7 @@ function attach(message, element) {
   if (!relevant(message)) return;
   const root = node("section", "spell-watch-cz sw-surface");
   root.setAttribute("aria-label", t("Card"));
-  const mount = {message, content, root, ref: new WeakRef(content)};
+  const mount = {message, element, content, root, ref: new WeakRef(content)};
   content.append(root);
   mounts.add(mount.ref);
   byContent.set(content, mount);
