@@ -40,14 +40,16 @@ with sync_playwright() as pw:
             route.abort()
     page.route("**/*",resource)
     page.context.set_offline(True)
+    def load_fixture():
+        page.add_style_tag(content=(here/"fixture.css").read_text())
+        page.evaluate("d => {window.dictionary=d;}", dictionary)
+        page.evaluate(fixture)
+        for css in manifest["styles"]:
+            page.add_style_tag(url=base+css)
+        for js in manifest["esmodules"]:
+            page.evaluate("path=>import(path)",base+js)
     page.goto(base)
-    page.add_style_tag(content=(here/"fixture.css").read_text())
-    page.evaluate("d => {window.dictionary=d;}", dictionary)
-    page.evaluate(fixture)
-    for css in manifest["styles"]:
-        page.add_style_tag(url=base+css)
-    for js in manifest["esmodules"]:
-        page.evaluate("path=>import(path)",base+js)
+    load_fixture()
     def step(code):
         page.evaluate("()=>{"+code+"}")
         page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))")
@@ -349,6 +351,43 @@ with sync_playwright() as pw:
     assert "Amber" not in window.inner_text() and "0 active" in text()
     assert page.evaluate("nativeCalls === 1 && !npc.actor.effects.has(early.id)")
     print('PASS native save isolation, window restore, expiry and late duplicate')
+
+    # The player's first render after reload already has the resolved save and expired effect.
+    page.reload()
+    load_fixture()
+    step("""game.user=owner; delete m.system.midi;
+        m.results.push({type:'save',author:owner,visible:true,isContentVisible:true,
+            getAssociatedToken:()=>hero,rolls:[{total:9,isFailure:true}]});
+        hero.actor.effects.set('spent',fx('Spent',m.uuid,{active:false,
+            duration:{value:1,units:'minutes',remaining:0,secondsRemaining:0,expired:true}}));
+        fire('init'); paint(); fire('ready')""")
+    assert "Spent · Expired" in text() and "0 active" in text(), text()
+    opener.press("Enter")
+    assert "No pending saves" in window.inner_text() and not window.locator(".sw-entry").count()
+
+    # Only deleteCombat announces the new prepared time. Rounds also expose seconds.
+    def check_durations(ward):
+        for view in (page.locator("main .spell-watch-cz"), window.locator(".sw-list")):
+            rows = view.evaluate("el => Array.from(el.querySelectorAll('.sw-effect'), row => row.innerText)")
+            assert sorted(" ".join(row.split()) for row in rows) == [
+                "Pulse · 2 rounds · end of round", "Spent · Expired", "Ward · " + ward], rows
+            assert "2 active" in view.inner_text(), view.inner_text()
+
+    step("""game.combat={started:true,round:4,turn:1}; hero.actor.inCombat=true;
+        hero.actor.effects.set('ward',fx('Ward',m.uuid,{duration:{value:1,units:'minutes',
+            remaining:1,secondsRemaining:42,expiry:'turnStart',expired:false}}));
+        hero.actor.effects.set('pulse',fx('Pulse',m.uuid,{duration:{value:3,units:'rounds',
+            remaining:2,secondsRemaining:12,expiry:'roundEnd',expired:false}}));
+        fire('createActiveEffect',hero.actor.effects.get('ward'))""")
+    check_durations("42 s · start of turn")
+    step("""const combat=game.combat; game.combat=null; hero.actor.inCombat=false;
+        hero.actor.effects.get('ward').duration.secondsRemaining=37; fire('deleteCombat',combat)""")
+    check_durations("37 s · start of turn")
+    step("""Object.assign(hero.actor.effects.get('ward').duration,{remaining:0,secondsRemaining:0});
+        fire('updateWorldTime')""")
+    check_durations("Until start of turn")
+    assert page.evaluate("nativeCalls === 0 && hero.actor.effects.get('ward').duration.expired === false")
+    print('PASS restored expiry, mixed durations on combat exit and pending turn boundary')
 
     print('PASS manifest, hooks, UI, concurrent casts, permissions, time, expiry, concentration, privacy, keyboard, focus, window lifecycle and native control')
     chrome.close()
