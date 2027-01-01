@@ -6,7 +6,8 @@ All fixtures use synthetic actors, tokens, messages and effects. The integration
 
 | Check | Evidence and scope |
 |---|---|
-| Module entry point | `watch.py` loads JavaScript and CSS through the manifest in offline Chromium. Synthetic hooks cover `dnd5e.renderChatMessage`, repeated rendering, delayed chat attachment, document updates, world time, combat and permission changes. The compact card and window use a simulated Foundry environment, including the ApplicationV2 interface. Checks cover opening by keyboard, double-clicks, closing with Escape, minimize and restore, redraws, stable hook counts and focus return. |
+| Module entry point | `watch.py` loads JavaScript and CSS through the manifest in offline Chromium. Synthetic hooks cover `dnd5e.renderChatMessage`, repeated rendering, delayed chat attachment, document updates, world time, combat and permission changes. The compact card and window use a simulated Foundry environment, including the ApplicationV2 interface. Checks cover opening by keyboard, double-clicks, closing with Escape, redraws, stable hook counts and focus return. |
+| Window restoration | After a chat update while minimized, `watch.py` compares frame and list dimensions before and after restoring from the chat button, title or shortcut. It also tests a double-click during a delayed restore and a 428 × 396 resized window. The 200 × 52 collapsed frame is a fixture input. [ApplicationV2.maximize()](https://foundryvtt.com/api/v14/classes/foundry.applications.api.ApplicationV2.html#maximize) owns the actual restore. |
 | Offline demo | `demo.py` builds a standalone Mist Echo example. `demo_test.py` exercises the generated page in a browser. In light and dark fixtures at 320 and 1180 CSS pixels, the card and window passed role changes, countdown, keyboard scrolling, focus return and wrapping of unbroken names. No horizontal overflow was detected. The lowest sampled text contrast was 13.03 to 1 in light and 9.89 to 1 in dark. These figures describe only the fixture palettes. Roles, rolls and time advances are simulated. |
 | D&D 5e 6.1.2 | Six lifecycle tests exercise duration, source and target turn boundaries, another actor's turn, native card application and two targets. Ending concentration removed the dependent effects while leaving an unrelated effect intact. Without an active GM, deletion of the source with dependents was blocked. |
 | Chat and targets | The real D&D 5e and Midi click handlers ran on a simplified button in offline Chromium. Double-clicking while the dialog was pending dispatched one roll. With the player unchecked, the GM rolled for both NPCs only. For an enemy activity allowing one or two targets, Midi rejected zero and three. |
@@ -16,6 +17,22 @@ All fixtures use synthetic actors, tokens, messages and effects. The integration
 | Readout model | State tests check English registration, duration units, effect origin, ownership, hidden and duplicate rolls, overlapping requests by ability, and zero duration while waiting for round end. |
 
 **Unverified in Foundry.** These tests do not run the licensed core, its database, connected clients or a campaign world. They check the duration values passed to core and the display before and after simulated expiry. They cannot verify core's round-end scheduling, elapsed-time calculations, the actual ApplicationV2 window manager, network privacy or server permissions. Themes, localization, chained activities and other module versions can affect behavior.
+
+## Window restore evidence
+
+Run `python3 -B tests/watch.py` from the project root with Playwright and Chromium. Each `RESTORE` line reports the frame width and height followed by the list width and height in CSS pixels. The fixture hides the list and collapses the frame to 200 × 52. It updates the chat message before restoring the window.
+
+| Restore path | Original frame | Restored frame | Restored list |
+|---|---|---|---|
+| Chat button, title double-click or rapid chat double-click | 360 × 340 | 360 × 340 | 339 × 284 |
+| Shortcut after a resize | 428 × 396 | 428 × 396 | 407 × 340 |
+| Chat button with a deliberately stuck frame | 360 × 340 | 200 × 52 | 179 × 4 |
+
+The [earlier Chrome run](https://github.com/deathmanus/spell-watch/actions/runs/53157516316) used Chrome 158.0.8127.88, Playwright 1.57.0 and the same three test files. A local in-memory Node 24 DOM and box model ran the restore block from `watch.py` against the module and fixture. It matched all four paths, rejected the [negative control](https://github.com/deathmanus/spell-watch/actions/runs/53157108046) and passed again after removal of the fault. The local model does not render CSS in a browser.
+
+To reproduce the negative control, use a disposable copy of `tests/fixture.js`. In `maximize()`, directly after `this.content.hidden = false;`, insert `Object.assign(this.element.style, {width: "200px", height: "52px"});`. Run the same test with that fixture. Expect an assertion failure on `chat` when the restored frame differs from the original. Discard the edit and rerun the test.
+
+**Scope.** The reported crop was not reproduced in the licensed Foundry core. These checks used a simulated ApplicationV2 host. They do not establish the cause of the original report.
 
 ## Additional checks for distribution
 

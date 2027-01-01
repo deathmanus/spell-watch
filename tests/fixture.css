@@ -79,6 +79,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
   border-color: transparent;
 }
 .window-header button:focus-visible { outline-color: currentColor; outline-offset: -2px; }
-.application.minimized { height: auto !important; max-width: min(185px, 95vw); }
+/* Reproduce the observed collapsed frame, without imposing a restored size. */
+.application.minimized { width: min(200px, 95vw) !important; height: 52px !important; }
 .application .window-content[hidden] { display: none; }
 .application .window-content { flex: 1; }
