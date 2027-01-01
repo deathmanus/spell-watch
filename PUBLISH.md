@@ -13,6 +13,10 @@ python3 -B tools/release.py --output dist/v0.2.0 --verify-live
 
 The check compares the root, stored, embedded and downloaded manifests. It validates both checksums, ZIP integrity and the exact nine installation files. Newer source changes can exist on `main` while the published archive stays fixed. The live check uses the stored bytes and never rebuilds them. Neither command publishes files.
 
+### Published versions keep their installer URLs
+
+For a version already in `dist/`, the builder rejects a different `--owner` or `--layout releases` if it changes the installer URLs. This applies even when `--output` points outside the repository and also when using `--verify-live`. Keep the original owner and layout for verification. Use a new, unpublished version to test alternative URLs.
+
 ## Check a private candidate
 
 Keep private builds outside `dist/`. A suffix such as `-rc.1` belongs to the full version in the manifests, guide examples, directory name and ZIP name. The offline tests exercise a synthetic prerelease entirely in memory. They do not contact GitHub. Use `--verify-live` only for a published version. A local build does not change the public installer.
