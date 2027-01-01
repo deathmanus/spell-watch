@@ -1,0 +1,118 @@
+Spell Watch 0.2.2-compat.1 | Isolated 6.0.6 regression fixture
+
+Use only in a disposable checkout based on 8b5fbf9c. The patch keeps the
+later chat fixes and the extra concentration test. It changes neither the
+installer nor the public support range. It does not enable installation.
+
+For the original 60f9d7c source, apply only the watch.mjs hunk set with
+--include=watch.mjs to reproduce the tested entry point.
+
+For the newer checkout, run
+  git apply --check tests/compat/dnd5e-6.0.6.patch
+  git apply tests/compat/dnd5e-6.0.6.patch
+  DND5E_DIR="$REF_DIR/dnd5e-release-6.0.6" node --test tests/*.test.mjs
+  python3 -B tests/watch.py
+
+diff --git a/watch.mjs b/watch.mjs
+--- a/watch.mjs
++++ b/watch.mjs
+@@ -3,2 +3,17 @@
+ const ID = "spell-watch-cz";
++function isLabEnvironment(game) {
++  try {
++    if (game?.world?.id !== 'quick-play-lab' || game.version !== '14.371' ||
++        game.system?.id !== 'dnd5e' || game.system.version !== '6.0.6' ||
++        typeof game.modules?.get !== 'function') return false;
++    const midi = game.modules.get('midi-qol');
++    return !midi || midi.active === false;
++  } catch { return false; }
++}
++
++function isLegacyLab() {
++  try { return isLabEnvironment(game) && game.settings.get('dnd5e', 'rulesVersion') === 'legacy'; }
++  catch { return false; }
++}
++
+ const openCards = new WeakMap();
+@@ -46,2 +61,3 @@
+   try {
++    if (!isLegacyLab()) return undefined;
+     return snapshot(message, game.user, uuid => fromUuidSync(uuid, {strict: false}));
+@@ -222,3 +238,3 @@
+ async function showPanel(trigger) {
+-  if (opening) return;
++  if (opening || !isLegacyLab()) return;
+   const app = panel ??= new SpellWatchWindow({
+@@ -249,3 +265,3 @@
+   for (const mount of liveMounts()) get(mount.message);
+-  if (panel?.list) {
++  if (panel?.list && isLegacyLab()) {
+     for (const message of game.messages.contents) if (relevant(message)) get(message);
+@@ -275,3 +291,3 @@
+   if (old) unmount(old);
+-  if (!relevant(message)) return;
++  if (!isLegacyLab() || !relevant(message)) return;
+   const root = node("section", "spell-watch-cz sw-surface");
+@@ -287,3 +303,3 @@
+ Hooks.once("init", () => {
+-  if (game.system.id !== "dnd5e") return;
++  if (!isLegacyLab()) return;
+   game.keybindings.register(ID, "toggle", {
+diff --git a/tests/fixture.js b/tests/fixture.js
+--- a/tests/fixture.js
++++ b/tests/fixture.js
+@@ -32,3 +32,5 @@
+   window.game = {
+-    system: {id: "dnd5e"}, user: gm, messages: {contents: []},
++    version:'14.371',world:{id:'quick-play-lab'},system:{id:'dnd5e',version:'6.0.6'},
++    settings:{get:(ns,k)=>ns==='dnd5e'&&k==='rulesVersion'?'legacy':undefined},
++    modules:new Map([['midi-qol',{version:'14.0.12',active:false}]]), user: gm, messages: {contents: []},
+     keybindings: {register(id, action, config) { window.binding = config; }},
+diff --git a/tests/dnd5e-lifecycle.test.mjs b/tests/dnd5e-lifecycle.test.mjs
+--- a/tests/dnd5e-lifecycle.test.mjs
++++ b/tests/dnd5e-lifecycle.test.mjs
+@@ -1,3 +1,3 @@
+ // Optional integration probe for trusted upstream sources. Node >= 22, no npm dependencies.
+-// DND5E_DIR=/path/to/dnd5e-release-6.1.2 node --test dnd5e-lifecycle.test.mjs
++// DND5E_DIR=/path/to/dnd5e-release-6.0.6 node --test dnd5e-lifecycle.test.mjs
+ // Foundry's private registry, persistence, clock, networking and UI are NOT under test.
+@@ -19,3 +19,3 @@
+   assert.equal(id, 'dnd5e');
+-  assert.equal(version, '6.1.2');
++  assert.equal(version, '6.0.6');
+   const source = file => read('module/' + file + '.mjs');
+@@ -160,3 +160,3 @@
+
+-probe('6.1.2 maps activity duration and delegates ordinary round and time events to Foundry', async () => {
++probe('6.0.6 maps activity duration and delegates ordinary round and time events to Foundry', async () => {
+   const { Duration, Actor, Effect } = fixture();
+@@ -181,3 +181,3 @@
+
+-probe('6.1.2 source and target boundaries respect combat, turn, removal and world time', async () => {
++probe('6.0.6 source and target boundaries respect combat, turn, removal and world time', async () => {
+   const { Effect, Actor } = fixture();
+@@ -239,3 +239,3 @@
+
+-probe('6.1.2 same-name casters keep separate concentration on an unlinked NPC and a PC', async () => {
++probe('6.0.6 same-name casters keep separate concentration on an unlinked NPC and a PC', async () => {
+   for (const npcFirst of [true, false]) {
+@@ -297,3 +297,3 @@
+
+-probe('6.1.2 chat tray links two targets, early endConcentration deletes only dependents', async () => {
++probe('6.0.6 chat tray links two targets, early endConcentration deletes only dependents', async () => {
+   const { caster, first, second, focus, castOn, unrelated, chatMessage, hooks, game, gm } = await cast();
+@@ -321,3 +321,3 @@
+
+-probe('6.1.2 dependent cleanup requires an active GM', async () => {
++probe('6.0.6 dependent cleanup requires an active GM', async () => {
+   const { focus, first, castOn, game, warnings } = await cast();
+@@ -331,3 +331,3 @@
+
+-probe('6.1.2 out of combat, an active GM handles expiry reported by Foundry', async () => {
++probe('6.0.6 out of combat, an active GM handles expiry reported by Foundry', async () => {
+   const { focus, caster, first, castOn, game, gm } = await cast();
+@@ -349,3 +349,3 @@
+
+-probe('6.1.2 in combat cleanup occurs on exit, preserving an unrelated timed effect', async () => {
++probe('6.0.6 in combat cleanup occurs on exit, preserving an unrelated timed effect', async () => {
+   const { Combat, focus, caster, first, second, unrelated, castOn, game } = await cast();
