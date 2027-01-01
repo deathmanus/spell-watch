@@ -21,3 +21,20 @@ jobs:
           python -m pip install --quiet playwright==1.57.0
           "$CHROMIUM" --version
           python -B tests/watch.py
+          python -B tests/demo.py "$RUNNER_TEMP/demo.html"
+          python -B tests/demo_test.py "$RUNNER_TEMP/demo.html"
+      - name: Check that the test detects a host retaining its collapsed size
+        env:
+          CHROMIUM: /usr/bin/google-chrome
+          MODULE_DIR: ${{ github.workspace }}
+        run: |
+          . "$RUNNER_TEMP/window-test/bin/activate"
+          cp -r tests "$RUNNER_TEMP/clipped"
+          cd "$RUNNER_TEMP/clipped"
+          sed -i '/this.content.hidden = false;/a\      Object.assign(this.element.style, {width: "200px", height: "52px"});' fixture.js
+          if python -B watch.py > control.log 2>&1; then
+            echo "Unexpected pass with a deliberately clipped host"
+            exit 1
+          fi
+          grep -F 'RESTORE chat [360, 340,' control.log | grep -F -- '-> [200, 52, 0, 0] -> [200, 52,'
+          grep -F 'AssertionError:' control.log | grep -F "('chat', [360, 340," | grep -F '], [200, 52,'

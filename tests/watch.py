@@ -89,7 +89,7 @@ with sync_playwright() as pw:
 
     opener.dblclick()
     title = window.locator(".window-header span")
-    for route in ("chat", "title", "shortcut"):
+    for route in ("chat", "title", "rapid", "shortcut"):
         if route == "shortcut":
             # A user-resized frame must not snap back to the module defaults.
             window.evaluate("el => {el.style.width='428px'; el.style.height='396px'}")
@@ -106,6 +106,17 @@ with sync_playwright() as pw:
         step(f"m.system.item.name='Mist Echo ({route})';fire('updateChatMessage',m)")
         if route == "title":
             title.dblclick()
+        elif route == "rapid":
+            # Trigger both clicks before the asynchronous host restore completes.
+            step("""window.restoreQueue=[];
+                const maximize=lastApp.maximize.bind(lastApp);
+                lastApp.maximize=async () => {
+                    await new Promise(resume => restoreQueue.push(resume));
+                    return maximize();
+                }""")
+            opener.dblclick()
+            print("RESTORE pending calls", page.evaluate("restoreQueue.length"))
+            step("delete lastApp.maximize; restoreQueue.forEach(resume => resume())")
         elif route == "shortcut":
             step("binding.onDown()")
         else:
