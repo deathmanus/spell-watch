@@ -48,6 +48,21 @@ python3 tests/demo_test.py ../Spell-Watch-demo.html
 
 The state tests and `watch.py` work without the three reference trees. To check the extracted installation ZIP, point `MODULE_DIR` at the folder containing its manifest before running `watch.py`. The install package contains the manifest, JavaScript, English dictionary, CSS and documentation. The ZIP excludes test fixtures and reference code.
 
+## Native saves without Midi-QOL
+
+Checked [main at 60f9d7c](https://github.com/deathmanus/spell-watch/commit/60f9d7c14bcbfd95313c83a6a135510b40b12ea0) against the release tags below. Both systems require Foundry 14.367 or later and verify generation 14. [Spell Watch](module.json) specifies Foundry 14.371–14.999 and D&D 5e 6.1.2–6.1.999. Midi-QOL is optional (`recommends`).
+
+| D&D 5e on Foundry 14.371 | Spell Watch manifest | [Midi-QOL 14.7.5](https://github.com/tposney/midi-qol/blob/v14.7.5/module.json) | Isolated native checks |
+|---|---|---|---|
+| [6.0.6](https://github.com/foundryvtt/dnd5e/blob/87e94dbd9f930135e0694cd7e7d49f210603cd2c/system.json) | Below minimum | Below its 6.1.0 minimum | Passed, comparison only |
+| [6.1.2](https://github.com/foundryvtt/dnd5e/blob/75750bf1b8bd79f8448af40495c8bb5c99f49551/system.json) | Within range | Within range | Passed |
+
+Both tags keep the same `rollSave` data, target UUIDs, `getAssociatedRolls("save")`, speaker lookup and `system.origin.message`. The adapter ran the tagged click and registry methods with synthetic documents and one token per actor. Against DC 14 the player rolled 14. The GM unchecked that character and rolled 9 and 17 for linked and unlinked NPCs. The GM saw success, failure and success. The player saw only their own roll status.
+
+Without Midi-QOL or DAE, a failed save created no effect. A manually applied effect appeared on the chosen NPC. Six lifecycle checks passed per tag with simulated core services and the version guard matched to each tag in memory. The licensed core, speaker selection and world migration were not tested. Keep the manifest minimum.
+
+The published 0.2.0 package still shows `1 min` at 59, 30 and 1 seconds when `remaining` stays at 1. [PR #1](https://github.com/deathmanus/spell-watch/pull/1) fixes this on main.
+
 ## Check in a separate test world
 
 1. Keep **Rules Version → Legacy Rules (2014)**. Sign in as GM and player in separate sessions. Use [Mist Echo](README.md#try-mist-echo) with no targets, one player, then a mix of player, linked NPC and unlinked NPC. Check **Targeted**, uncheck the player before the GM roll and compare the results with each actor sheet.
