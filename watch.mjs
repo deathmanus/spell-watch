@@ -4,6 +4,7 @@ const ID = "spell-watch-cz";
 const openCards = new WeakMap();
 const deletedMessages = new WeakSet();
 const byContent = new WeakMap();
+const byControl = new WeakMap();
 const mounts = new Set();
 let panel, opening, frame;
 
@@ -115,6 +116,8 @@ function draw(mount, card) {
     expand.classList.add("sw-toggle");
     const show = control(t("Title"), "hourglass-half", showPanel);
     show.setAttribute("aria-haspopup", "dialog");
+    byControl.set(expand, mount);
+    byControl.set(show, mount);
     controls.append(expand, show);
     root.append(controls, node("div", "sw-body"));
   }
@@ -128,6 +131,18 @@ function updateExpanded({message, root}) {
   const button = root.querySelector(".sw-toggle");
   button.setAttribute("aria-expanded", String(expanded));
   root.querySelector(".sw-body").hidden = !expanded;
+}
+
+function currentTrigger(trigger) {
+  if (trigger?.isConnected) return trigger;
+  const source = byControl.get(trigger);
+  if (!source) return;
+  // Chat can redraw the card while the window is open. Never guess between copies.
+  const matches = [...liveMounts()].filter(mount => mount.message === source.message
+    && mount.root.ownerDocument === source.root.ownerDocument && mount.root.isConnected && !mount.root.hidden);
+  const current = matches.find(mount => mount.content === source.content)
+    ?? (matches.length === 1 ? matches[0] : undefined);
+  return current?.root.querySelector(trigger.matches(".sw-toggle") ? ".sw-toggle" : '[aria-haspopup="dialog"]');
 }
 
 // Foundry owns the window frame, placement, resizing, minimize/restore and close control.
@@ -192,7 +207,7 @@ class SpellWatchWindow extends foundry.applications.api.ApplicationV2 {
     this.list = this.last = undefined;
     if (panel === this) {
       panel = undefined;
-      if (this.trigger?.isConnected) this.trigger.focus({preventScroll: true});
+      currentTrigger(this.trigger)?.focus({preventScroll: true});
       schedule();
     }
     this.trigger = undefined;

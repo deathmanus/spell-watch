@@ -80,6 +80,38 @@ with sync_playwright() as pw:
     step("fire('updateActor')")
     assert not window.count()
 
+    # A chat redraw replaces the opener while the overview still has keyboard focus.
+    for role in ("gm", "owner"):
+        step(f"game.user={role};fire('updateUser')")
+        for redraw in ("paint()", """const old = document.querySelector('.message-content');
+                const next = document.createElement('div');next.className='message-content';
+                next.append(document.getElementById('native'));old.replaceWith(next);paint()"""):
+            opener.press("Enter")
+            assert page.locator(".sw-list:focus").count()==1
+            step(redraw)
+            assert page.locator(".sw-list:focus").count()==1
+            page.keyboard.press("Escape")
+            assert not window.count() and opener.evaluate("btn=>btn===document.activeElement"), role
+
+        for trigger in (toggle, opener, page.locator("#native")):
+            trigger.evaluate("btn=>btn.focus()")
+            step("binding.onDown()")
+            assert page.locator(".sw-list:focus").count()==1
+            step("paint()")
+            page.keyboard.press("Escape")
+            assert not window.count() and trigger.evaluate("btn=>btn===document.activeElement"), role
+
+    # A different document with a reused ID must never receive focus.
+    step("""game.user=gm;window.originCard=cast('focus');
+        fire('dnd5e.renderChatMessage',originCard,document.getElementById('card'))""")
+    opener.press("Enter")
+    step("""fire('deleteChatMessage',game.messages.contents.pop());
+        fire('dnd5e.renderChatMessage',cast(originCard.id),document.getElementById('card'))""")
+    page.keyboard.press("Escape")
+    assert not window.count() and not opener.evaluate("btn=>btn===document.activeElement")
+    step("fire('deleteChatMessage',game.messages.contents.pop());paint()")
+    assert page.evaluate("nativeCalls") == 0
+
     def dimensions():
         step("")  # Let layout and the scheduled list refresh finish.
         return window.evaluate("""el => {
