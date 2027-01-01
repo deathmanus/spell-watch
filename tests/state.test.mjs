@@ -104,6 +104,24 @@ test("World-time durations use prepared remaining time and ignore localized labe
   assert.equal(note(),"Duration unavailable");
 });
 
+test("A minute effect shows precise seconds even when Foundry still reports one remaining minute",()=>{
+  const {fx,view}=setup();
+  fx.duration={value:1,units:"minutes",remaining:1,secondsRemaining:60};
+  for (const [seconds, note] of [[60,"1 min"],[59,"59 s"],[30,"30 s"],[1,"1 s"]]) {
+    fx.duration.secondsRemaining=seconds;
+    const card=view();
+    assert.equal(card.rows[0].effects[0].note,note);
+    assert.equal(card.active,1);
+  }
+  fx.duration.remaining=0;
+  fx.duration.secondsRemaining=0;
+  assert.equal(view().active,1);
+  assert.equal(view().rows[0].effects[0].note,"0 s");
+  fx.duration.expired=true;
+  assert.equal(view().active,0);
+  assert.equal(view().rows[0].effects[0].note,"Expired");
+});
+
 test("Turns and rounds keep their own units, even when seconds are available",()=>{
   const {fx,view}=setup();
   for(const [units,remaining,expected] of [

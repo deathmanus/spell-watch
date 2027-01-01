@@ -117,16 +117,22 @@ with sync_playwright() as pw:
     assert "Concentration · Ended" in text() and "Mist" not in text()
     assert "No pending saves" in page.locator(".spell-watch-window").inner_text()
     step("""m.system.concentration=null;hero.actor.effects.set('owner',fx('Fog cloak',m.uuid,
-       {duration:{value:1,remaining:0.5,secondsRemaining:30,units:'minutes'}}));
+       {duration:{value:1,remaining:1,secondsRemaining:30,units:'minutes'}}));
     hero.actor.effects.set('hidden',fx('GM only',m.uuid,{isConcealed:true}));
     game.user=owner;fire('updateUser')""")
     scope=page.locator("body").inner_text()
     assert "Elin" in scope and "Fog cloak" in scope and "30 s" in scope
     for secret in ['Scout','Guard','GM only','Failure','Success','14','17','· 9','3 pending']:
         assert secret not in scope,scope
-    step("hero.actor.effects.get('owner').duration.secondsRemaining=10;fire('updateWorldTime')")
-    assert "10 s" in text() and "30 s" not in text()
-    step("hero.actor.effects.get('owner').isSuppressed=true;fire('updateActor')")
+    for remaining in [10, 1]:
+        step(f"hero.actor.effects.get('owner').duration.secondsRemaining={remaining};fire('updateWorldTime')")
+        assert f"{remaining} s" in text() and "30 s" not in text()
+        assert page.locator(".sw-list .sw-effect").inner_text() == f"Fog cloak · {remaining} s"
+    step("Object.assign(hero.actor.effects.get('owner').duration,{remaining:0,secondsRemaining:0,expired:true});fire('updateWorldTime')")
+    assert "Expired" in text() and "0 active" in text()
+    assert "Fog cloak" not in window.inner_text()
+    step("Object.assign(hero.actor.effects.get('owner').duration,{remaining:1,secondsRemaining:30,expired:false});"
+         "hero.actor.effects.get('owner').isSuppressed=true;fire('updateActor')")
     assert "Suppressed" in text() and "0 active" in text()
     step("hero.actor.effects.get('owner').name='<b>Text</b>';fire('updateActiveEffect')")
     assert "<b>Text</b>" in text()

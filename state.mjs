@@ -14,8 +14,9 @@ const numbers = new Intl.NumberFormat("en", {maximumFractionDigits: 2});
 function timeLeft(d) {
   if (!Number.isFinite(d.value)) return "";
   let value = d.remaining, unit = d.units;
+  // Foundry may keep the configured unit at 1 during the last minute.
   if (Number.isFinite(d.secondsRemaining) && unit !== "turns" && unit !== "rounds"
-      && (!Number.isFinite(value) || (value < 1 && unit !== "seconds"))) {
+      && (!Number.isFinite(value) || (unit !== "seconds" && (value < 1 || d.secondsRemaining < 60)))) {
     value = d.secondsRemaining;
     unit = "seconds";
   }
