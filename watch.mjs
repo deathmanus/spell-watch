@@ -7,11 +7,11 @@ const mounts = new Set();
 let panel, opening, frame;
 
 // A detached chat fragment can be inserted several frames after the render hook.
-function* liveMounts() {
+function* liveMounts({includeDetached = false} = {}) {
   for (const ref of mounts) {
     const content = ref.deref();
     if (!content || !byContent.has(content)) mounts.delete(ref);
-    else if (content.isConnected) yield byContent.get(content);
+    else if (includeDetached || content.isConnected) yield byContent.get(content);
   }
 }
 
@@ -280,7 +280,10 @@ Hooks.once("init", () => {
     for (const action of ["create", "update", "delete"]) Hooks.on(action + type, schedule);
   }
   Hooks.on("deleteChatMessage", message => {
-    for (const mount of liveMounts()) if (mount.message === message) unmount(mount);
+    // A card can be deleted between rendering and insertion into chat.
+    for (const mount of liveMounts({includeDetached: true})) {
+      if (mount.message === message) unmount(mount);
+    }
   });
   for (const hook of ["ready", "canvasReady", "updateWorldTime", "updateUser", "updateSetting",
     "combatTurn", "combatRound", "dnd5e.endConcentration"]) Hooks.on(hook, schedule);

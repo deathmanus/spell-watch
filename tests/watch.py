@@ -91,6 +91,21 @@ with sync_playwright() as pw:
     assert "Overlapping saves" in text()
     step("game.messages.contents.pop();fire('deleteChatMessage',second)")
     assert "Overlapping saves" not in text()
+    # A usage card can be rejected after rendering but before insertion into chat.
+    step("""window.rejected=cast('rejected');rejected.system.item.name='Rejected cast';
+    window.pendingCard=document.createElement('article');
+    pendingCard.innerHTML='<div class="message-content">Native card</div>';
+    fire('createChatMessage',rejected);fire('dnd5e.renderChatMessage',rejected,pendingCard)""")
+    assert page.evaluate("!pendingCard.isConnected && !!pendingCard.querySelector('.spell-watch-cz')")
+    assert "Rejected cast" in window.inner_text()
+    step("game.messages.contents.pop();fire('deleteChatMessage',rejected)")
+    assert "Rejected cast" not in window.inner_text()
+    step("document.body.append(pendingCard);fire('updateWorldTime')")
+    assert "Rejected cast" not in window.inner_text() and "Mist Echo" in window.inner_text()
+    assert page.evaluate("!pendingCard.querySelector('.spell-watch-cz')")
+    assert page.evaluate("pendingCard.querySelector('.message-content').innerText")=="Native card"
+    assert "Overlapping saves" not in text()
+    step("pendingCard.remove()")
     step("""m.results.push({type:'save',author:owner,isContentVisible:true,visible:true,
     getAssociatedToken:()=>hero,rolls:[{total:14}]});fire('createChatMessage',m.results[0])""")
     assert "2 pending" in text() and "Rolled" in text()
