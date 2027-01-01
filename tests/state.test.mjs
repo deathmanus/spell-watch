@@ -156,3 +156,73 @@ test("Private concentration data stays out of a player's readout",()=>{
   focus.isConcealed=false;
   assert.equal(view(player).concentration.note,"1 min");
 });
+
+test("A private GM roll keeps the caster, target and observer readouts separate",()=>{
+  const {gm,player,actor,token,msg}=setup();
+  gm.id="gm";
+  actor.hasPlayerOwner=true;
+  const focus={active:true,duration:{value:1,units:"minutes",remaining:1}};
+  const caster={type:"character",uuid:"Actor.caster",effects:new Map([["focus",focus]])};
+  const source={id:"source",character:caster};
+  const observer={id:"observer",character:{uuid:"Actor.other"}};
+  const npc={uuid:"Scene.demo.Token.guard",name:"Guard",
+    actor:{type:"npc",uuid:"Actor.guard",effects:[]}};
+  msg.author=source;
+  msg.system.concentration="focus";
+  msg.getAssociatedActor=()=>caster;
+  msg.system.targets.push({token:npc.uuid,actor:npc.actor.uuid});
+  const tokens=new Map([[token.uuid,token],[npc.uuid,npc]]);
+  actor.testUserPermission=(u,level)=>u===player && level==="OWNER";
+  caster.testUserPermission=(u,level)=>u===source && level==="OWNER";
+
+  const own={type:"save",author:player,visible:true,getAssociatedToken:()=>token,
+    rolls:[{isSuccess:true,total:17}]};
+  const guard={type:"save",author:gm,whisper:[gm.id],visible:true,getAssociatedToken:()=>npc,
+    rolls:[{isFailure:true,total:9}]};
+  msg.results=[own,guard];
+  // Supply the viewer-specific ChatMessage flags returned by Foundry.
+  function read(user,canSeePlayerRoll){
+    actor.isOwner=user===player || !!user.isGM;
+    caster.isOwner=user===source || !!user.isGM;
+    own.isContentVisible=canSeePlayerRoll;
+    guard.isContentVisible=!!user.isGM;
+    return snapshot(msg,user,uuid=>tokens.get(uuid));
+  }
+  const labels=card=>card.rows.map(r=>r.save.label);
+  const publicView=read(player,true);
+  assert.deepEqual(labels(publicView),["Rolled"]);
+  assert.equal(publicView.rows[0].save.tone,"neutral");
+  assert.equal(publicView.rows[0].uuid,token.uuid);
+  assert.equal(publicView.concentration,undefined);
+  assert.deepEqual(labels(read(gm,true)),["Success","Failure"]);
+
+  // Private to Gamemasters still includes the author. A blind roll does not.
+  own.whisper=[gm.id];
+  assert.deepEqual(read(player,true),publicView);
+  const sourceView=read(source,false);
+  assert.deepEqual(sourceView.rows,[]);
+  assert.equal(sourceView.concentration.note,"1 min");
+  assert.equal(read(observer,false),undefined);
+  own.blind=true;
+  assert.deepEqual(labels(read(player,false)),["Your save"]);
+  assert.deepEqual(labels(read(gm,true)),["Success","Failure"]);
+
+  own.blind=false;
+  own.author=gm;
+  assert.deepEqual(labels(read(player,false)),["Your save"]);
+  own.whisper=[];
+  assert.deepEqual(labels(read(player,true)),["Your save"]); // A revealed roll by another author.
+  own.whisper=[gm.id];
+
+  // An outcome recorded by Midi belongs only in the GM view.
+  msg.system.midi={progress:{savesResolved:true},records:{demo:{
+    pc:{uuid:token.uuid,targets:true,saved:true,saveTotal:17},
+    npc:{uuid:npc.uuid,targets:true,failedSave:true,saveTotal:9}
+  }}};
+  assert.deepEqual(labels(read(gm,true)),["Success · 17","Failure · 9"]);
+  const resolved=read(player,false);
+  assert.deepEqual(labels(resolved),["Closed"]);
+  assert.equal(resolved.rows[0].save.tone,"neutral");
+  assert.deepEqual(read(source,false),sourceView);
+  assert.equal(read(observer,false),undefined);
+});

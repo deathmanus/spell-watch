@@ -237,5 +237,65 @@ with sync_playwright() as pw:
     assert page.evaluate('nativeCalls')==1
     step("game.messages.contents=[];fire('deleteChatMessage',m)")
     assert page.locator('main .spell-watch-cz').count()==0
+
+    # Same spell, two overlapping native target lists. Deliver both saves before a refresh.
+    step("""window.early = cast('early'); window.later = cast('later');
+        delete early.system.midi; delete later.system.midi;
+        early.system.targets.pop(); later.system.targets.shift();
+        fire('dnd5e.renderChatMessage', early, document.getElementById('card'))""")
+    opener.click()
+    page.get_by_role("button",name="Minimize").click()
+    step("""const fail = (card, token, name) => {
+            const result = {id:'save-' + card.id, type:'save', author:gm, visible:true, isContentVisible:true,
+                getAssociatedToken:()=>token, rolls:[{isFailure:true, total:9}]};
+            card.results.push(result);
+            fire('createChatMessage', result);
+            const effect = fx(name, card.uuid);
+            token.actor.effects.set(card.id, effect);
+            fire('createActiveEffect', effect);
+        };
+        fail(later, ally, 'Cobalt');
+        fail(early, npc, 'Amber')""")
+    opener.click()
+
+    def native_rows():
+        # Identify each cast by its targets, even if the chat card remounts.
+        return window.evaluate("""el => Array.from(el.querySelectorAll('.sw-entry'), entry =>
+            Object.fromEntries(Array.from(entry.querySelectorAll('.sw-row'), row =>
+                [row.querySelector('.sw-name').innerText, row.innerText])))""")
+
+    rows = native_rows()
+    assert len(rows) == 2
+    first = next(r for r in rows if "Elin" in r)
+    second = next(r for r in rows if "Scout" in r)
+    assert set(first) == {"Elin","Guard"} and set(second) == {"Guard","Scout"}
+    assert "Failure" in first["Guard"] and "Amber" in first["Guard"] and "Pending" in first["Elin"]
+    assert "Failure" in second["Scout"] and "Cobalt" in second["Scout"] and "Pending" in second["Guard"]
+    assert "Amber" not in second["Guard"] and "Cobalt" not in text()
+
+    step("""const effect = npc.actor.effects.get(early.id);
+        effect.duration.expired = true; fire('updateActiveEffect', effect)""")
+    assert "0 active" in text() and "Expired" in text()
+    step("""fire('createChatMessage', early.results[0]);
+        fire('dnd5e.renderChatMessage', early, document.getElementById('card'))""")
+    page.evaluate("lastApp.render().then(() => true)")
+    rows = native_rows()
+    assert len(rows) == 2 and second in rows
+    assert "Expired" in next(r for r in rows if "Elin" in r)["Guard"]
+    assert "0 active" in text() and "Multiple rolls" not in text()
+    assert page.evaluate("early.results.length === 1 && later.results.length === 1")
+
+    # A distinct late roll can change the roll label, never recreate a deleted effect.
+    step("""const effect = npc.actor.effects.get(early.id);
+        npc.actor.effects.delete(early.id); fire('deleteActiveEffect', effect)""")
+    step("""const repeat = {...early.results[0], id:'repeat'};
+        early.results.push(repeat); fire('createChatMessage', repeat)""")
+    rows = native_rows()
+    assert len(rows) == 2 and second in rows
+    assert "Multiple rolls" in next(r for r in rows if "Elin" in r)["Guard"]
+    assert "Amber" not in window.inner_text() and "0 active" in text()
+    assert page.evaluate("nativeCalls === 1 && !npc.actor.effects.has(early.id)")
+    print('PASS native save isolation, window restore, expiry and late duplicate')
+
     print('PASS manifest, hooks, UI, concurrent casts, permissions, time, expiry, concentration, privacy, keyboard, focus, window lifecycle and native control')
     chrome.close()
