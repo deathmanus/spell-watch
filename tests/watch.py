@@ -44,28 +44,6 @@ with sync_playwright() as pw:
     page.add_style_tag(content=(here/"fixture.css").read_text())
     page.evaluate("d => {window.dictionary=d;}", dictionary)
     page.evaluate(fixture)
-    # Characterize the isolated host before loading any of the module's CSS or JS.
-    bare = page.evaluate("""async () => {
-        class BareWindow extends foundry.applications.api.ApplicationV2 {
-            static DEFAULT_OPTIONS = {
-                id:"bare-window", classes:[], position:{width:360, height:340},
-                window:{title:"SpellWatch.Title", contentClasses:[]}
-            };
-            _renderHTML() { return document.createElement("p"); }
-            _replaceHTML(child, parent) { parent.replaceChildren(child); }
-        }
-        const probe = await new BareWindow().render({force:true});
-        const size = () => [probe.element.offsetWidth, probe.element.offsetHeight];
-        const full = size();
-        await probe.minimize();
-        const small = size();
-        await probe.maximize();
-        const restored = size();
-        await probe.close();
-        delete window.lastApp;
-        return [full, small, restored];
-    }""")
-    print("RESTORE bare", bare)
     for css in manifest["styles"]:
         page.add_style_tag(url=base+css)
     for js in manifest["esmodules"]:
@@ -116,7 +94,7 @@ with sync_playwright() as pw:
             # A user-resized frame must not snap back to the module defaults.
             window.evaluate("el => {el.style.width='428px'; el.style.height='396px'}")
         before = dimensions()
-        assert before[:2] == ([428,396] if route == "shortcut" else [360,340]), before
+        assert before[:2] == ([428, 396] if route == "shortcut" else [360, 340]), before
         assert before[2] > 0 and before[3] > 0
         if route == "chat":
             page.get_by_role("button",name="Minimize").click()
@@ -124,7 +102,7 @@ with sync_playwright() as pw:
             title.dblclick()
         collapsed = dimensions()
         assert page.locator(".sw-list").is_hidden(), (route, collapsed)
-        assert collapsed[:2] == [200,52], (route, collapsed)
+        assert collapsed[:2] == [200, 52], (route, collapsed)
         step(f"m.system.item.name='Mist Echo ({route})';fire('updateChatMessage',m)")
         if route == "title":
             title.dblclick()
@@ -138,7 +116,7 @@ with sync_playwright() as pw:
                 }""")
             opener.dblclick()
             print("RESTORE pending calls", page.evaluate("restoreQueue.length"))
-            step("delete lastApp.maximize; restoreQueue.forEach(resume => resume())")
+            step("delete lastApp.maximize; restoreQueue.forEach(resume => resume()); delete window.restoreQueue")
         elif route == "shortcut":
             step("binding.onDown()")
         else:

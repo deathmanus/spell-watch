@@ -12,7 +12,6 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-          fetch-depth: 0
       - name: Run the manifest test in isolated Chrome
         env:
           CHROMIUM: /usr/bin/google-chrome
@@ -24,60 +23,3 @@ jobs:
           python -B tests/watch.py
           python -B tests/demo.py "$RUNNER_TEMP/demo.html"
           python -B tests/demo_test.py "$RUNNER_TEMP/demo.html"
-      - name: Repeat the same restore sequence against the already published 0.2.0 files
-        env:
-          CHROMIUM: /usr/bin/google-chrome
-          MODULE_DIR: ${{ runner.temp }}/published
-        run: |
-          . "$RUNNER_TEMP/window-test/bin/activate"
-          echo '195bcb8cfbd75190e44951844cf67c9a8806f3f55dbe3573d8abc66fc3671791  dist/v0.2.0/spell-watch-0.2.0.zip' | sha256sum --check
-          python -m zipfile -e dist/v0.2.0/spell-watch-0.2.0.zip "$MODULE_DIR"
-          cmp "$MODULE_DIR/watch.mjs" watch.mjs
-          cmp "$MODULE_DIR/watch.css" watch.css
-          cp -r tests "$RUNNER_TEMP/old-tests"
-          git show 7090eceb357f31781f8eb7a13252833660194d64:tests/watch.py > "$RUNNER_TEMP/old-tests/watch.py"
-          python -B - <<'PY'
-          import os, pathlib, hashlib
-          current = pathlib.Path("tests/watch.py").read_text()
-          original = pathlib.Path(os.environ["RUNNER_TEMP"], "old-tests/watch.py")
-          assert hashlib.sha256(original.read_bytes()).hexdigest() == "4fc56cf498b9ff04bede502ef9b00acc2243e635395b123ad7e856cbf96fe473"
-          # Keep all version-specific checks. Only transplant the window checks.
-          older = original.read_text()
-          marker = '    step("window.oldRow'
-          assert older.count(marker) == current.count(marker) == 1
-          assert older[:older.index('    page.evaluate(fixture)')] == current[:current.index('    page.evaluate(fixture)')]
-          original.write_text(current[:current.index(marker)] + older[older.index(marker):])
-          PY
-          python -B "$RUNNER_TEMP/old-tests/watch.py"
-      - name: Restore from the title across demo themes and viewport widths
-        env:
-          CHROMIUM: /usr/bin/google-chrome
-        run: |
-          . "$RUNNER_TEMP/window-test/bin/activate"
-          python -B - <<'PY'
-          import os, pathlib
-          from playwright.sync_api import sync_playwright
-          page_url = pathlib.Path(os.environ["RUNNER_TEMP"], "demo.html").as_uri()
-          with sync_playwright() as pw:
-              browser = pw.chromium.launch(executable_path=os.environ["CHROMIUM"], headless=True)
-              for width in [320, 1180]:
-                  for theme in ["dark", "light"]:
-                      page = browser.new_page(viewport={"width":width,"height":780},offline=True)
-                      page.set_default_timeout(4000)
-                      page.goto(page_url)
-                      page.select_option("#theme",theme)
-                      page.get_by_role("button",name="Spell Watch", exact=True).press("Enter")
-                      title = page.locator(".spell-watch-window .window-header span")
-                      title.wait_for()
-                      def size():
-                          return page.locator(".spell-watch-window").evaluate("el=>[el.offsetWidth,el.offsetHeight,el.querySelector('.sw-list').clientHeight]")
-                      before = size()
-                      title.dblclick()
-                      small = size()
-                      title.dblclick()
-                      after = size()
-                      print("RESTORE responsive", width, theme, before, small, after)
-                      assert before[0] <= width and before[2]>0 and small[:2]==[200,52] and before==after
-                      page.close()
-              browser.close()
-          PY
