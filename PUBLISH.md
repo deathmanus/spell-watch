@@ -1,24 +1,30 @@
 # Spell Watch distribution
 
-The Foundry installer reads the [stable manifest](https://raw.githubusercontent.com/deathmanus/spell-watch/main/module.json) on `main`. The manifest points to the installation ZIP in `dist/v0.2.0/`. That directory also holds an identical copy of the manifest and a checksum file. The versioned files stay in place across updates.
+Foundry reads the [stable manifest](https://raw.githubusercontent.com/deathmanus/spell-watch/main/module.json) on `main`. Its download URL selects one ZIP in `dist/v<VERSION>/`. Each release directory contains that ZIP, an identical copy of the root manifest and `SHA256SUMS`. Keep previous releases intact.
 
-## Reproduce and verify
+## Check the published version
 
-From a clean checkout, use Python 3.12 with the standard library. Use the same compression library when comparing the ZIP byte for byte. The build uses a fixed file list, order, timestamp and permissions. See [TESTING.md](TESTING.md) for the separate browser and integration checks.
+Use Python 3.12 with the standard library. Run the offline tests first. The second command reads the tracked release and makes two anonymous HTTPS requests. For later releases, use the version directory selected by the root manifest.
 
 ```sh
 python3 -B tests/release_test.py
-python3 -B tools/release.py --output ../spell-watch-build
-python3 -B tools/release.py --output ../spell-watch-build --verify-live
+python3 -B tools/release.py --output dist/v0.2.0 --verify-live
 ```
 
-The first two commands run locally. The last command sends anonymous HTTPS requests to the stable manifest and its download URL. It checks the manifest, the archive checksum, file names, ZIP integrity and the embedded manifest. No step writes to GitHub.
+The check compares the root, stored, embedded and downloaded manifests. It validates both checksums, ZIP integrity and the exact nine installation files. Newer source changes can exist on `main` while the published archive stays fixed. The live check uses the stored bytes and never rebuilds them. Neither command publishes files.
 
-## Publish an update
+### Published versions keep their installer URLs
 
-1. Bump the version in the manifest and builder, then update the version-specific links and tests. Keep the stable manifest URL and module ID unchanged.
-2. Build into a fresh directory and test the extracted ZIP through the manifest. Review the file list and compare the root and embedded manifests.
-3. Add the generated manifest, ZIP and checksums to a new versioned directory under `dist/`. Commit the new files, source and root manifest together. Leave previous versions in place.
-4. After publishing to `main`, run the anonymous check again. Verify the public download before announcing the new version.
+For a version already in `dist/`, the builder rejects a different `--owner` or `--layout releases` if it changes the installer URLs. This applies even when `--output` points outside the repository and also when using `--verify-live`. Keep the original owner and layout for verification. Use a new, unpublished version to test alternative URLs.
 
-The installer uses [Foundry's Manifest URL option](https://foundryvtt.com/article/modules/). A [directory listing](https://foundryvtt.com/packages/) is a separate process.
+## Check a private candidate
+
+Keep private builds outside `dist/`. A suffix such as `-rc.1` belongs to the full version in the manifests, guide examples, directory name and ZIP name. The offline tests exercise a synthetic prerelease entirely in memory. They do not contact GitHub. Use `--verify-live` only for a published version. A local build does not change the public installer.
+
+## Prepare a new version
+
+1. Update `VERSION` in `tools/release.py`, the root manifest version and its download URL. Keep the module ID and stable URL. Update the guide headings, installer links, checksum link and the example above. Retain accurate historical notes.
+2. Review the compatibility checks before changing the supported range. Foundry starts at 14.371 and D&D 5e at 6.1.2. Midi-QOL is optional. The builder checks literal URLs in the payload. Review any new documentation source before extending the list. The offline check cannot establish anonymous access.
+3. Run `python3 -B tools/release.py --output ../spell-watch-build` in a clean checkout with a fresh output directory. The builder refuses changed bytes under a published version. Use the original source and compression library for byte-for-byte reproduction.
+4. Copy the three generated files to the new version directory under `dist/`. Repeat the build command to compare the staged bytes with a clean build. Run `python3 -B tests/release_test.py` again. Check the diff and perform the [integration checks](TESTING.md) on an isolated installation through [Manifest URL](https://foundryvtt.com/article/modules/). Keep test fixtures and private addresses out of all packaged files.
+5. Commit the source, root manifest and new directory together. After approved publication on `main`, repeat the anonymous check before announcing the release. A [directory listing](https://foundryvtt.com/packages/) is a separate process.
